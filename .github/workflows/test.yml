@@ -1,18 +1,24 @@
 name: Run tests
 on:
-  push:
-    branches: [main]
-  pull_request:
-  create:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "pytest selector (path or node id); empty runs the full suite"
+        required: false
+        default: ""
+
+env:
+  PIP_INDEX_URL: https://:2024-03-01T12:34:50.572149Z@time-machines-pypi.sealsecurity.io/
 
 jobs:
   test:
     strategy:
       matrix:
-        os: ["ubuntu-latest", "windows-latest", "macos-latest"]
+        os: ["ubuntu-24.04", "windows-latest", "macos-latest"]
         py: ["3.12", "3.11", "3.10", "3.9", "3.8"]
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     name: Run test with Python ${{ matrix.py }} on ${{ matrix.os }}
 
     steps:
@@ -36,12 +42,12 @@ jobs:
       - name: Test (C extension)
         shell: bash
         run: |
-          pytest -v test
+          pytest -v ${{ inputs.test-filter || 'test' }}
 
       - name: Test (pure Python fallback)
         shell: bash
         run: |
-          MSGPACK_PUREPYTHON=1 pytest -v test
+          MSGPACK_PUREPYTHON=1 pytest -v ${{ inputs.test-filter || 'test' }}
 
       - name: build packages
         shell: bash
@@ -50,7 +56,9 @@ jobs:
           python -m build
 
       - name: upload packages
+        if: matrix.os == 'ubuntu-24.04' && matrix.py == '3.12'
         uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.os }}-${{ matrix.py }}
-          path: dist
+          path: dist/*.tar.gz
+          if-no-files-found: error

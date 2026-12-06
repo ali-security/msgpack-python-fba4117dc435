@@ -1,32 +1,32 @@
 name: Build Wheels
 on:
-  push:
-    branches: [main]
-  create:
   workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "pytest path relative to the repo root; empty runs the full suite"
+        required: false
+        default: ""
+
+env:
+  PIP_INDEX_URL: https://:2024-03-01T12:34:50.572149Z@time-machines-pypi.sealsecurity.io/
 
 jobs:
   build_wheels:
     strategy:
       matrix:
-        os: ["ubuntu-latest", "windows-latest", "macos-latest"]
+        os: ["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "macos-15-intel"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     name: Build wheels on ${{ matrix.os }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        if: runner.os == 'Linux'
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
       - name: Set up Python 3.x
         uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          python-version: "3.12"
           cache: "pip"
 
       - name: Prepare
@@ -39,12 +39,15 @@ jobs:
         uses: pypa/cibuildwheel@v2.16.5
         env:
           CIBW_TEST_REQUIRES: "pytest"
-          CIBW_TEST_COMMAND: "pytest {package}/test"
-          CIBW_ARCHS_LINUX: auto aarch64
+          CIBW_TEST_COMMAND: "pytest {package}/${{ inputs.test-filter || 'test' }}"
+          CIBW_ARCHS_LINUX: auto
           CIBW_ARCHS_MACOS: x86_64 universal2 arm64
           CIBW_SKIP: pp*
+          CIBW_CONTAINER_ENGINE: "docker; create_args: --security-opt seccomp=unconfined"
+          CIBW_ENVIRONMENT: "PIP_INDEX_URL='https://:2024-03-01T12:34:50.572149Z@time-machines-pypi.sealsecurity.io/'"
 
       - name: Build pure Python wheel
+        if: matrix.os == 'ubuntu-latest'
         env:
           MSGPACK_PUREPYTHON: "1"
         run: |
@@ -55,4 +58,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
-          path: wheelhouse
+          path: wheelhouse/*.whl
+          if-no-files-found: error
